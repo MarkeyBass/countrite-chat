@@ -14,6 +14,7 @@
 
 # python
 venv/
+.venv/
 .env
 __pycache__
 
@@ -23,6 +24,8 @@ __pycache__
 # misc
 .DS_Store
 *.pem
+
+.cursor/debug.log
 
 # debug
 npm-debug.log*
