@@ -1,44 +1,107 @@
-# AI SDK Python Streaming Preview
+# Musician Assistant
 
-Generat instrunctions on this link: 
-[ai-sdk-python-streaming]k(https://vercel.com/templates/ai/ai-sdk-python-streaming)
+A chat application with a Next.js frontend and FastAPI backend, designed as a monorepo with Docker support.
 
-This template demonstrates the usage of [Data Stream Protocol](https://sdk.vercel.ai/docs/ai-sdk-ui/stream-protocol#data-stream-protocol) to stream chat completions from a Python endpoint ([FastAPI](https://fastapi.tiangolo.com)) and display them using the [useChat](https://sdk.vercel.ai/docs/ai-sdk-ui/chatbot#chatbot) hook in your Next.js application.
+## Project Structure
 
-## Deploy your own
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/vercel-labs/ai-sdk-preview-python-streaming)
-
-## How to use
-
-Run [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app) with [npm](https://docs.npmjs.com/cli/init), [Yarn](https://yarnpkg.com/lang/en/docs/cli/create/), or [pnpm](https://pnpm.io) to bootstrap the example:
-
-```bash
-npx create-next-app --example https://github.com/vercel-labs/ai-sdk-preview-python-streaming ai-sdk-preview-python-streaming-example
+```
+├── frontend/          # Next.js application
+│   ├── app/          # App router pages
+│   ├── components/   # React components
+│   ├── hooks/        # Custom hooks
+│   └── lib/          # Utilities
+├── backend/          # FastAPI application
+│   └── src/          # Python source code
+│       ├── main.py   # FastAPI entry point
+│       └── utils/    # Utility modules
+├── docker-compose.yml      # Production Docker setup
+└── docker-compose.dev.yml  # Development Docker setup
 ```
 
-```bash
-yarn create next-app --example https://github.com/vercel-labs/ai-sdk-preview-python-streaming ai-sdk-preview-python-streaming-example
-```
+## Quick Start
+
+### Option 1: Local Development (without Docker)
+
+1. **Backend Setup:**
+   ```bash
+   cd backend
+   python -m venv .venv
+   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   
+   # Create .env file
+   cp .env.example .env
+   # Edit .env and add your OPENAI_API_KEY
+   
+   # Run the backend
+   uvicorn src.main:app --reload --port 8000
+   ```
+
+2. **Frontend Setup:**
+   ```bash
+   cd frontend
+   pnpm install
+   pnpm dev
+   ```
+
+3. Open http://localhost:3000 in your browser.
+
+### Option 2: Docker Compose (Development)
 
 ```bash
-pnpm create next-app --example https://github.com/vercel-labs/ai-sdk-preview-python-streaming ai-sdk-preview-python-streaming-example
+# Create backend .env file
+cp backend/.env.example backend/.env
+# Edit backend/.env and add your OPENAI_API_KEY
+
+# Run with hot reload
+docker-compose -f docker-compose.dev.yml up --build
 ```
 
-To run the example locally you need to:
+### Option 3: Docker Compose (Production)
 
-1. Sign up for accounts with the AI providers you want to use (e.g., OpenAI, Anthropic).
-2. Obtain API keys for each provider.
-3. Set the required environment variables as shown in the `.env.example` file, but in a new file called `.env`.
-4. `pnpm install` to install the required Node dependencies.
-5. `virtualenv venv` to create a virtual environment.
-6. `source venv/bin/activate` to activate the virtual environment.
-7. `pip install -r requirements.txt` to install the required Python dependencies.
-8. `pnpm dev` to launch the development server.
+```bash
+# Set your OpenAI API key
+export OPENAI_API_KEY=your-api-key
 
-## Learn More
+# Create backend .env file
+cp backend/.env.example backend/.env
 
-To learn more about the AI SDK or Next.js by Vercel, take a look at the following resources:
+# Run production build
+docker-compose up --build
+```
 
-- [AI SDK Documentation](https://sdk.vercel.ai/docs)
-- [Next.js Documentation](https://nextjs.org/docs)
+## Environment Variables
+
+### Backend (`backend/.env`)
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `OPENAI_API_KEY` | Your OpenAI API key | Yes |
+| `FRONTEND_URL` | Frontend URL for CORS | No (defaults included) |
+
+### Frontend (`frontend/.env.local`)
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `NEXT_PUBLIC_API_URL` | Backend API URL | No (defaults to http://localhost:8000) |
+
+## Deployment
+
+### Vercel (Frontend Only)
+
+1. Connect your repository to Vercel
+2. Set the root directory to `frontend/`
+3. Deploy the backend separately (see below)
+4. Set `NEXT_PUBLIC_API_URL` to your backend URL
+
+### Backend Deployment Options
+
+- **Railway:** Connect repo, set root to `backend/`, add env vars
+- **Fly.io:** Use the Dockerfile in `backend/`
+- **Any Docker host:** Build and run the backend Docker image
+
+## API Endpoints
+
+- `POST /api/chat` - Chat endpoint with streaming response
+- `GET /health` - Health check endpoint
+- `GET /docs` - FastAPI auto-generated documentation
