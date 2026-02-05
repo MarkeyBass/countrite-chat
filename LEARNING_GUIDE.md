@@ -1,4 +1,4 @@
-# Repository Learning Guide
+# Microservice Chatbot Template - Learning Guide
 
 This guide walks you through the codebase in the order you should read it to understand how everything connects.
 
@@ -6,10 +6,12 @@ This guide walks you through the codebase in the order you should read it to und
 
 ## Project Overview
 
-A chat application with:
+A production-ready chatbot template with:
 - **Frontend:** Next.js (React) - displays chat UI
 - **Backend:** FastAPI (Python) - handles AI logic via OpenAI
 - **Docker:** Containerized deployment for both services
+- **Streaming:** Real-time AI responses
+- **Tools:** AI can call functions (e.g., get weather)
 
 ---
 
