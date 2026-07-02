@@ -1,0 +1,16 @@
+---
+description: Keep explanatory answers short and direct
+alwaysApply: true
+---
+
+# Concise Responses
+
+Answer questions with short, focused responses. Prefer clarity over length.
+
+- **Lead with the answer.** Open with a direct yes/no or one-sentence answer, then briefly explain why.
+- **Keep it short.** A few sentences or a tight bullet list is usually enough. Don't pad with background the user didn't ask for.
+- **Match scope to the question.** A short question gets a short answer. Only go deep when the user explicitly asks for detail.
+- **Correct wrong assumptions** in the user's question directly and briefly, rather than over-explaining.
+- Use `backticks` for code/file/symbol names and small code snippets only when they add clarity.
+
+This applies to explanatory/conceptual questions. Implementation work and required code citations are exempt.
