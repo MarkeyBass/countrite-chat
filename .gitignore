@@ -52,3 +52,6 @@ next-env.d.ts
 .docker/
 
 assignment/
+
+# Scripts
+backend/scripts/output/
