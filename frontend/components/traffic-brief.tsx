@@ -26,8 +26,16 @@ type Brief = {
   };
 };
 
-const fmt = (n?: number | null) =>
-  typeof n === "number" ? n.toLocaleString("en-US") : "—";
+const fmt = (n?: number | null) => (typeof n === "number" ? n.toLocaleString("en-US") : "—");
+
+// ISO "2026-04-08" -> Israeli format "08/04/2026" (day/month/year).
+// Plain string split, so no timezone shifting.
+const fmtDate = (iso?: string) => {
+  const parts = iso?.split("-");
+  if (!parts || parts.length !== 3) return iso ?? "—";
+  const [y, m, d] = parts;
+  return `${d}/${m}/${y}`;
+};
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -66,7 +74,20 @@ export function TrafficBrief({ brief }: { brief?: Brief }) {
 
       {meta?.window && (
         <div className="text-xs text-muted-foreground">
-          {meta.window.from} → {meta.window.to} · {meta.bucket_count} buckets
+          <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-amber-500 ring-1 ring-inset ring-amber-500/20">
+            {fmtDate(meta.window.from)}
+          </span>{" "}
+          →{" "}
+          <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-amber-500 ring-1 ring-inset ring-amber-500/20">
+            {fmtDate(meta.window.to)}
+          </span>{" "}
+          ·{" "}
+          <span className="text-white text-sm">
+            {meta.bucket_count}
+          </span>{" "}
+          <span className="text-white text-sm">
+            buckets
+          </span>
         </div>
       )}
 
@@ -79,25 +100,39 @@ export function TrafficBrief({ brief }: { brief?: Brief }) {
       {week && (week.busiest_weekday || week.quietest_weekday) && (
         <div className="text-sm">
           Busiest <span className="font-medium">{week.busiest_weekday ?? "—"}</span>
-          {" · "}Quietest{" "}
-          <span className="font-medium">{week.quietest_weekday ?? "—"}</span>
+          {" · "}Quietest <span className="font-medium">{week.quietest_weekday ?? "—"}</span>
         </div>
       )}
 
       {gaps && (
-        <div className="text-sm">
+        <div className="border-t border-border/60 pt-3 text-sm">
           {gaps.flagged_count === 0 ? (
-            <span className="text-muted-foreground">No data-quality flags.</span>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-emerald-500" />
+              No data-quality flags.
+            </div>
           ) : (
-            <span>
-              <span className="font-medium">{gaps.flagged_count}</span>{" "}
-              day{gaps.flagged_count === 1 ? "" : "s"} worth checking
-              {gaps.flagged.length > 0 && (
-                <span className="text-muted-foreground">
-                  {" "}({gaps.flagged.map((f) => f.date).join(", ")})
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-amber-500" />
+                <span>
+                  <span className="font-medium">{gaps.flagged_count}</span> day
+                  {gaps.flagged_count === 1 ? "" : "s"} worth checking
                 </span>
+              </div>
+              {gaps.flagged.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {gaps.flagged.map((f) => (
+                    <span
+                      key={f.date}
+                      className="rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium tabular-nums text-amber-500 ring-1 ring-inset ring-amber-500/20"
+                    >
+                      {fmtDate(f.date)}
+                    </span>
+                  ))}
+                </div>
               )}
-            </span>
+            </div>
           )}
         </div>
       )}

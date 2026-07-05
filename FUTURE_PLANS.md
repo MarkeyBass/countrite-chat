@@ -64,3 +64,13 @@ assistant will need richer, multi-step flows:
 The server-side agentic loop in `stream.py` (capped by `max_rounds`) already
 supports multiple rounds, so this mostly needs more tools plus prompt guidance on
 how to sequence them — and eventually raising/tuning `max_rounds`.
+
+## Known issues (deferred, harmless for now)
+
+- **React "Maximum update depth exceeded" warning on mount.** Pre-existing in the
+  original template (fires even with our auto-load disabled). It's a bounded burst
+  during hydration that React recovers from — the app renders and works fine, so
+  it's deferred. Source is a `setState`-in-effect loop in the input hooks
+  (`usehooks-ts` `useLocalStorage` / `useWindowSize`) in `multimodal-input.tsx`;
+  removing the unstable dep from the localStorage-sync effect helped but didn't
+  fully clear it. Fix later by replacing/guarding those hooks.

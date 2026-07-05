@@ -2,11 +2,13 @@
 
 import { PreviewMessage, ThinkingMessage } from "@/components/message";
 import { MultimodalInput } from "@/components/multimodal-input";
-import { Overview } from "@/components/overview";
 import { useScrollToBottom } from "@/hooks/use-scroll-to-bottom";
-import { useChat, type CreateUIMessage, type UIMessage } from "@ai-sdk/react";
+import { useChat, type UIMessage } from "@ai-sdk/react";
 import { toast } from "sonner";
 import React from "react";
+
+// Sent automatically on first load so the brief appears without the user typing.
+const INITIAL_PROMPT = "Give me the current foot-traffic brief.";
 
 export function Chat() {
   const chatId = "001";
@@ -31,6 +33,14 @@ export function Chat() {
 
   const isLoading = status === "submitted" || status === "streaming";
 
+  // Request the brief once, on load, so it shows proactively (no typed prompt).
+  const didInit = React.useRef(false);
+  React.useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
+    sendMessage({ text: INITIAL_PROMPT });
+  }, [sendMessage]);
+
   const handleSubmit = (event?: { preventDefault?: () => void }) => {
     event?.preventDefault?.();
     if (input.trim()) {
@@ -40,21 +50,23 @@ export function Chat() {
   };
 
   return (
-    <div className="flex flex-col min-w-0 h-[calc(100dvh-52px)] bg-background">
+    <div className="flex flex-col min-w-0 h-dvh bg-background">
       <div
         ref={messagesContainerRef}
         className="flex flex-col min-w-0 gap-6 flex-1 overflow-y-scroll pt-4"
       >
-        {messages.length === 0 && <Overview />}
-
-        {messages.map((message: UIMessage, index: number) => (
-          <PreviewMessage
-            key={message.id}
-            chatId={chatId}
-            message={message}
-            isLoading={isLoading && messages.length - 1 === index}
-          />
-        ))}
+        {messages.map((message: UIMessage, index: number) => {
+          // Hide the auto-sent opening prompt so the brief looks proactive.
+          if (index === 0 && message.role === "user") return null;
+          return (
+            <PreviewMessage
+              key={message.id}
+              chatId={chatId}
+              message={message}
+              isLoading={isLoading && messages.length - 1 === index}
+            />
+          );
+        })}
 
         {isLoading &&
           messages.length > 0 &&

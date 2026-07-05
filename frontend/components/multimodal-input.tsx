@@ -27,14 +27,24 @@ import { Textarea } from "./ui/textarea";
 
 const suggestedActions = [
   {
-    title: "What is the weather",
-    label: "in San Francisco?",
-    action: "What is the weather in San Francisco?",
+    title: "Last 30 days",
+    label: "how's the recent trend?",
+    action: "Show me the last 30 days.",
   },
   {
-    title: "How is python useful",
-    label: "for AI engineers?",
-    action: "How is python useful for AI engineers?",
+    title: "Weekly view",
+    label: "break it down by week",
+    action: "Show me a weekly view for the last 90 days.",
+  },
+  {
+    title: "Monthly report",
+    label: "for the past 6 months",
+    action: "Give me a monthly report for the past 6 months.",
+  },
+  {
+    title: "Data-quality check",
+    label: "any days worth a look?",
+    action: "Which days had data-quality issues worth checking?",
   },
 ];
 
@@ -103,7 +113,10 @@ export function MultimodalInput({
 
   useEffect(() => {
     setLocalStorageInput(input);
-  }, [input, setLocalStorageInput]);
+    // Depending on setLocalStorageInput (unstable identity) caused an infinite
+    // render loop; sync only when the input value itself changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [input]);
 
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(event.target.value);
@@ -121,7 +134,7 @@ export function MultimodalInput({
 
   return (
     <div className="relative w-full flex flex-col gap-4">
-      {messages.length === 0 && (
+      {messages.length > 0 && !isLoading && (
         <div className="grid sm:grid-cols-2 gap-2 w-full">
           {suggestedActions.map((suggestedAction, index) => (
             <motion.div
