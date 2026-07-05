@@ -4,6 +4,25 @@ Forward-looking notes for when the app grows beyond the current single-tool,
 single-location brief. Not scheduled work — a place to capture direction so the
 current design leaves room for it.
 
+## ⚠️⚠️⚠️ URGENT — de-hardcode the location (MUST be fixed soon!!!)
+
+**The app is pinned to a single hardcoded location (id 57).** 57 is fine as the
+**default**, but right now it is also the **ONLY** option — the assistant cannot
+reach any of the user's other locations. **This must be fixed soon!!!**
+
+- `CountRiteClient` only has `login()` / `fetch_report()` — no way to list locations.
+- `/user/location` (returns the user's locations: id / name / parent) exists only in
+  the throwaway `backend/scripts/01_discover.py`, **not in the app**.
+- `57` is hardcoded across `brief.py`, `tools.py`, `main.py`, and the system prompt.
+
+**Fix (keep 57 as the DEFAULT, not the only option):**
+1. Add `CountRiteClient.list_locations()` → `GET /user/location`.
+2. Add a `list_locations` tool, and let `get_traffic_brief` take an optional
+   `location_id` (default 57), so the assistant can discover and brief any of the
+   user's locations.
+
+> ⚠️ Until this lands, the app only works for location 57. Do not ship as-is. ⚠️
+
 ## 1. A model layer for larger datasets
 
 Today the brief passes the full per-bucket `series` straight into the chat

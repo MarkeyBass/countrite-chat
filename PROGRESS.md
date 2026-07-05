@@ -15,7 +15,7 @@ Last updated: 2026-07-05
 - **Grounding / anti-fabrication** — `build_brief` returns a per-bucket `series` (date + counts) so the model cites real per-day/week/month numbers; the prompt forbids inventing figures. Chat temperature 0.2. Tool calls log validated args (`countrite.tools`). `backend/scripts/verify_chat.py` prints tool name/args/output for any message. The prompt distinguishes "fetch it (call the tool for any supported window/granularity, proactively)" from "genuinely unavailable (hourly, other sites, per-sensor) → say 'I don't have that'" — so follow-up requests like "monthly for 6 months" fetch instead of refusing. Verified single- and multi-turn. Series footprint is small (~2.4k tokens for 90d daily), not a context concern.
 
 ## Next
-- **Location selection** — the app is currently pinned to location 57 (client only does `login`/`fetch_report`; `/user/location` lives only in `scripts/01_discover.py`). Add a `list_locations` client method + tool so the assistant can reach the user's other locations; keep 57 as the default, not the only option.
+- **⚠️ De-hardcode the location (soon!)** — the app is pinned to location 57 (default *and* only option). See the URGENT item in [FUTURE_PLANS.md](FUTURE_PLANS.md).
 - **Polish / deploy** — UI refinements, error/empty states in the chat, and deployment (frontend Vercel, backend container).
 - **Longer-term direction** — see [FUTURE_PLANS.md](FUTURE_PLANS.md): a model layer for larger datasets, more CountRite API calls as separate tools, and complex/chained tool calling as the app grows.
 
