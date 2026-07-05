@@ -14,25 +14,41 @@ from __future__ import annotations
 import json
 import statistics
 from collections import defaultdict
-from pathlib import Path
+from datetime import datetime
 
 try:  # works both as a package (src.analytics) and when run directly
     from .models import CountBucket, parse_report, FIXTURE
 except ImportError:
     from models import CountBucket, parse_report, FIXTURE
 
-# Sunday=0 .. Saturday=6, using datetime.isoweekday() % 7.
+# Weekday indexing: Sunday=0 .. Saturday=6 via isoweekday() % 7. One scheme everywhere.
 WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+# Israeli weekend: Friday and Saturday.
+WEEKEND_DAYS = {"Friday", "Saturday"}
+
+# Per-weekday breakdowns only make sense for daily buckets.
+DAILY = "day"
 
 # A day whose count_in falls this far below its weekday mean looks like a dropout.
 DROPOUT_FRACTION = 0.5
+
+
+def weekday_name(dt: datetime) -> str:
+    """Weekday name under the single project-wide scheme (Sunday=0 .. Saturday=6)."""
+    return WEEKDAYS[dt.isoweekday() % 7]
+
+
+def is_weekend(dt: datetime) -> bool:
+    """Israeli weekend: Friday or Saturday."""
+    return weekday_name(dt) in WEEKEND_DAYS
 
 
 def _by_weekday(buckets: list[CountBucket]) -> dict[str, list[CountBucket]]:
     """Group buckets by weekday name, preserving Sun-Sat order for present days."""
     groups: dict[str, list[CountBucket]] = defaultdict(list)
     for b in buckets:
-        groups[WEEKDAYS[b.dt.isoweekday() % 7]].append(b)
+        groups[weekday_name(b.dt)].append(b)
     return {day: groups[day] for day in WEEKDAYS if day in groups}
 
 
@@ -41,36 +57,45 @@ def _stdev(values: list[float]) -> float:
     return statistics.stdev(values) if len(values) > 1 else 0.0
 
 
-def reconciliation(buckets: list[CountBucket]) -> dict:
-    """In/out totals and exit-capture rate (count_out / count_in), overall and per weekday.
+def reconciliation(buckets: list[CountBucket], granularity: str = DAILY) -> dict:
+    """In/out totals and exit-capture rate (count_out / count_in), plus a per-weekday view.
 
     Exit-capture rate is a *data-quality* metric — how many entries have a
-    matching exit — not a judgement on whether a sensor is faulty.
+    matching exit — not a judgement on whether a sensor is faulty. The
+    per-weekday breakdown is only meaningful for daily buckets, so it is
+    computed only when granularity == "day".
     """
     total_in = sum(b.count_in for b in buckets)
     total_out = sum(b.count_out for b in buckets)
+
+    result = {
+        "total_count_in": total_in,
+        "total_count_out": total_out,
+        "exit_capture_rate": round(total_out / total_in, 4) if total_in else None,
+        "note": (
+            "exit_capture_rate = count_out / count_in. A data-quality signal "
+            "(how many entries have a matching exit), not a verdict on sensor health."
+        ),
+    }
+
+    if granularity != DAILY:
+        result["per_weekday"] = None
+        result["per_weekday_note"] = f"per_weekday is only computed for daily granularity (got {granularity!r})."
+        return result
 
     per_weekday = {}
     for day, day_buckets in _by_weekday(buckets).items():
         rates = [b.count_out / b.count_in for b in day_buckets if b.count_in]
         per_weekday[day] = {
             "n": len(day_buckets),
+            "is_weekend": day in WEEKEND_DAYS,
             "count_in_mean": round(statistics.mean(b.count_in for b in day_buckets), 1),
             "count_out_mean": round(statistics.mean(b.count_out for b in day_buckets), 1),
             "exit_capture_rate_mean": round(statistics.mean(rates), 4) if rates else None,
             "exit_capture_rate_stdev": round(_stdev(rates), 4) if rates else None,
         }
-
-    return {
-        "total_count_in": total_in,
-        "total_count_out": total_out,
-        "exit_capture_rate": round(total_out / total_in, 4) if total_in else None,
-        "per_weekday": per_weekday,
-        "note": (
-            "exit_capture_rate = count_out / count_in. A data-quality signal "
-            "(how many entries have a matching exit), not a verdict on sensor health."
-        ),
-    }
+    result["per_weekday"] = per_weekday
+    return result
 
 
 def data_gaps(buckets: list[CountBucket]) -> dict:
@@ -87,7 +112,7 @@ def data_gaps(buckets: list[CountBucket]) -> dict:
 
     flagged = []
     for b in buckets:
-        day = WEEKDAYS[b.dt.weekday()]
+        day = weekday_name(b.dt)
         mean = weekday_mean[day]
         reasons = []
         if mean and b.count_in < DROPOUT_FRACTION * mean:
@@ -101,6 +126,7 @@ def data_gaps(buckets: list[CountBucket]) -> dict:
             flagged.append({
                 "date": b.dt.date().isoformat(),
                 "weekday": day,
+                "is_weekend": is_weekend(b.dt),
                 "count_in": b.count_in,
                 "count_out": b.count_out,
                 "inside": b.inside,
@@ -114,8 +140,19 @@ def data_gaps(buckets: list[CountBucket]) -> dict:
     }
 
 
-def weekly_pattern(buckets: list[CountBucket]) -> dict:
-    """Average count_in per weekday (Mon-Sun), plus busiest and quietest weekday."""
+def weekly_pattern(buckets: list[CountBucket], granularity: str = DAILY) -> dict:
+    """Average count_in per weekday (Sun-Sat), plus busiest and quietest weekday.
+
+    Only meaningful for daily buckets — returns nulls with a note otherwise.
+    """
+    if granularity != DAILY:
+        return {
+            "avg_count_in_by_weekday": None,
+            "busiest_weekday": None,
+            "quietest_weekday": None,
+            "note": f"weekly_pattern is only computed for daily granularity (got {granularity!r}).",
+        }
+
     averages = {
         day: round(statistics.mean(b.count_in for b in day_buckets), 1)
         for day, day_buckets in _by_weekday(buckets).items()
