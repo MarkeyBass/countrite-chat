@@ -8,6 +8,7 @@ import { SparklesIcon } from "./icons";
 import { PreviewAttachment } from "./preview-attachment";
 import { cn } from "@/lib/utils";
 import { Weather } from "./weather";
+import { TrafficBrief } from "./traffic-brief";
 
 export const PreviewMessage = ({
   message,
@@ -54,6 +55,8 @@ export const PreviewMessage = ({
                     <div key={toolCallId}>
                       {toolName === "get_current_weather" ? (
                         <Weather weatherAtLocation={output} />
+                      ) : toolName === "get_traffic_brief" ? (
+                        <TrafficBrief brief={output} />
                       ) : (
                         <pre>{JSON.stringify(output, null, 2)}</pre>
                       )}
@@ -72,7 +75,13 @@ export const PreviewMessage = ({
                         skeleton: ["get_current_weather"].includes(toolName),
                       })}
                     >
-                      {toolName === "get_current_weather" ? <Weather /> : null}
+                      {toolName === "get_current_weather" ? (
+                        <Weather />
+                      ) : toolName === "get_traffic_brief" ? (
+                        <div className="text-sm text-muted-foreground">
+                          Fetching traffic brief…
+                        </div>
+                      ) : null}
                     </div>
                   );
                 }

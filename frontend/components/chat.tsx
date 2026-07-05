@@ -11,6 +11,8 @@ import React from "react";
 export function Chat() {
   const chatId = "001";
 
+  // The backend runs the tool loop server-side (tool → narrate) in one response,
+  // so no client-side auto-continue is needed here.
   const { messages, setMessages, sendMessage, status, stop } = useChat({
     id: chatId,
     onError: (error: Error) => {

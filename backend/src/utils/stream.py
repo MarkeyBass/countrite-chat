@@ -1,11 +1,15 @@
 import json
 import traceback
 import uuid
-from typing import Any, Callable, Dict, Mapping, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Sequence
 
 from fastapi.responses import StreamingResponse
 from openai import OpenAI
 from openai.types.chat.chat_completion_message_param import ChatCompletionMessageParam
+
+# Low temperature: this assistant reports facts from a tool, so we want
+# deterministic, grounded output rather than creative variation.
+TEMPERATURE = 0.2
 
 
 def stream_text(
@@ -14,11 +18,27 @@ def stream_text(
     tool_definitions: Sequence[Dict[str, Any]],
     available_tools: Mapping[str, Callable[..., Any]],
     protocol: str = "data",
+    max_rounds: int = 5,
 ):
-    """Yield Server-Sent Events for a streaming chat completion."""
+    """Yield Server-Sent Events for a streaming chat completion.
+
+    Runs the tool loop server-side: when the model calls a tool, we execute it,
+    feed the result back into the conversation, and let the model continue — so a
+    single /api/chat request returns the tool step *and* the narrated answer.
+    `max_rounds` caps the loop so a misbehaving model can never spin forever.
+    """
     try:
         def format_sse(payload: dict) -> str:
             return f"data: {json.dumps(payload, separators=(',', ':'))}\n\n"
+
+        def start_event(state: Dict[str, Any]):
+            """One-shot tool-input-start once we know both id and name."""
+            if state["id"] is not None and state["name"] is not None and not state["started"]:
+                state["started"] = True
+                return format_sse(
+                    {"type": "tool-input-start", "toolCallId": state["id"], "toolName": state["name"]}
+                )
+            return None
 
         message_id = f"msg-{uuid.uuid4().hex}"
         text_stream_id = "text-1"
@@ -26,131 +46,99 @@ def stream_text(
         text_finished = False
         finish_reason = None
         usage_data = None
-        tool_calls_state: Dict[int, Dict[str, Any]] = {}
 
         yield format_sse({"type": "start", "messageId": message_id})
 
-        stream = client.chat.completions.create(
-            messages=messages,
-            model="gpt-4o",
-            stream=True,
-            tools=tool_definitions,
-        )
+        # A mutable copy of the conversation we extend with tool results each round.
+        conversation: List[Dict[str, Any]] = list(messages)
 
-        for chunk in stream:
-            for choice in chunk.choices:
-                if choice.finish_reason is not None:
-                    finish_reason = choice.finish_reason
+        for _round in range(max_rounds):
+            stream = client.chat.completions.create(
+                messages=conversation,
+                model="gpt-4o",
+                stream=True,
+                tools=tool_definitions,
+                temperature=TEMPERATURE,
+            )
 
-                delta = choice.delta
-                if delta is None:
-                    continue
+            finish_reason = None
+            assistant_content = ""
+            tool_calls_state: Dict[int, Dict[str, Any]] = {}
 
-                if delta.content is not None:
-                    if not text_started:
-                        yield format_sse({"type": "text-start", "id": text_stream_id})
-                        text_started = True
-                    yield format_sse(
-                        {"type": "text-delta", "id": text_stream_id, "delta": delta.content}
-                    )
+            for chunk in stream:
+                for choice in chunk.choices:
+                    if choice.finish_reason is not None:
+                        finish_reason = choice.finish_reason
 
-                if delta.tool_calls:
-                    for tool_call_delta in delta.tool_calls:
-                        index = tool_call_delta.index
-                        state = tool_calls_state.setdefault(
-                            index,
-                            {
-                                "id": None,
-                                "name": None,
-                                "arguments": "",
-                                "started": False,
-                            },
+                    delta = choice.delta
+                    if delta is None:
+                        continue
+
+                    if delta.content is not None:
+                        if not text_started:
+                            yield format_sse({"type": "text-start", "id": text_stream_id})
+                            text_started = True
+                        assistant_content += delta.content
+                        yield format_sse(
+                            {"type": "text-delta", "id": text_stream_id, "delta": delta.content}
                         )
 
-                        if tool_call_delta.id is not None:
-                            state["id"] = tool_call_delta.id
+                    if delta.tool_calls:
+                        for tool_call_delta in delta.tool_calls:
+                            index = tool_call_delta.index
+                            state = tool_calls_state.setdefault(
+                                index,
+                                {"id": None, "name": None, "arguments": "", "started": False},
+                            )
+
+                            if tool_call_delta.id is not None:
+                                state["id"] = tool_call_delta.id
+
+                            function_call = getattr(tool_call_delta, "function", None)
+                            if function_call is not None:
+                                if function_call.name is not None:
+                                    state["name"] = function_call.name
+                                if function_call.arguments:
+                                    state["arguments"] += function_call.arguments
+
+                            evt = start_event(state)
+                            if evt is not None:
+                                yield evt
+
                             if (
-                                state["id"] is not None
-                                and state["name"] is not None
-                                and not state["started"]
+                                function_call is not None
+                                and function_call.arguments
+                                and state["id"] is not None
                             ):
                                 yield format_sse(
                                     {
-                                        "type": "tool-input-start",
+                                        "type": "tool-input-delta",
                                         "toolCallId": state["id"],
-                                        "toolName": state["name"],
+                                        "inputTextDelta": function_call.arguments,
                                     }
                                 )
-                                state["started"] = True
 
-                        function_call = getattr(tool_call_delta, "function", None)
-                        if function_call is not None:
-                            if function_call.name is not None:
-                                state["name"] = function_call.name
-                                if (
-                                    state["id"] is not None
-                                    and state["name"] is not None
-                                    and not state["started"]
-                                ):
-                                    yield format_sse(
-                                        {
-                                            "type": "tool-input-start",
-                                            "toolCallId": state["id"],
-                                            "toolName": state["name"],
-                                        }
-                                    )
-                                    state["started"] = True
+                if not chunk.choices and chunk.usage is not None:
+                    usage_data = chunk.usage
 
-                            if function_call.arguments:
-                                if (
-                                    state["id"] is not None
-                                    and state["name"] is not None
-                                    and not state["started"]
-                                ):
-                                    yield format_sse(
-                                        {
-                                            "type": "tool-input-start",
-                                            "toolCallId": state["id"],
-                                            "toolName": state["name"],
-                                        }
-                                    )
-                                    state["started"] = True
+            # No tool calls this round -> the model has produced its final answer.
+            if finish_reason != "tool_calls":
+                break
 
-                                state["arguments"] += function_call.arguments
-                                if state["id"] is not None:
-                                    yield format_sse(
-                                        {
-                                            "type": "tool-input-delta",
-                                            "toolCallId": state["id"],
-                                            "inputTextDelta": function_call.arguments,
-                                        }
-                                    )
+            # Execute each tool, stream its result, and append it for the next round.
+            assistant_tool_calls: List[Dict[str, Any]] = []
+            tool_result_messages: List[Dict[str, Any]] = []
 
-            if not chunk.choices and chunk.usage is not None:
-                usage_data = chunk.usage
-
-        if finish_reason == "stop" and text_started and not text_finished:
-            yield format_sse({"type": "text-end", "id": text_stream_id})
-            text_finished = True
-
-        if finish_reason == "tool_calls":
             for index in sorted(tool_calls_state.keys()):
                 state = tool_calls_state[index]
                 tool_call_id = state.get("id")
                 tool_name = state.get("name")
-
                 if tool_call_id is None or tool_name is None:
                     continue
 
-                if not state["started"]:
-                    yield format_sse(
-                        {
-                            "type": "tool-input-start",
-                            "toolCallId": tool_call_id,
-                            "toolName": tool_name,
-                        }
-                    )
-                    state["started"] = True
+                evt = start_event(state)
+                if evt is not None:
+                    yield evt
 
                 raw_arguments = state["arguments"]
                 try:
@@ -176,35 +164,44 @@ def stream_text(
                     }
                 )
 
+                assistant_tool_calls.append(
+                    {
+                        "id": tool_call_id,
+                        "type": "function",
+                        "function": {"name": tool_name, "arguments": raw_arguments or "{}"},
+                    }
+                )
+
                 tool_function = available_tools.get(tool_name)
                 if tool_function is None:
+                    error_text = f"Tool '{tool_name}' not found."
                     yield format_sse(
-                        {
-                            "type": "tool-output-error",
-                            "toolCallId": tool_call_id,
-                            "errorText": f"Tool '{tool_name}' not found.",
-                        }
+                        {"type": "tool-output-error", "toolCallId": tool_call_id, "errorText": error_text}
                     )
-                    continue
-
-                try:
-                    tool_result = tool_function(**parsed_arguments)
-                except Exception as error:
-                    yield format_sse(
-                        {
-                            "type": "tool-output-error",
-                            "toolCallId": tool_call_id,
-                            "errorText": str(error),
-                        }
-                    )
+                    result: Any = {"error": error_text}
                 else:
-                    yield format_sse(
-                        {
-                            "type": "tool-output-available",
-                            "toolCallId": tool_call_id,
-                            "output": tool_result,
-                        }
-                    )
+                    try:
+                        result = tool_function(**parsed_arguments)
+                    except Exception as error:
+                        result = {"error": str(error)}
+                        yield format_sse(
+                            {"type": "tool-output-error", "toolCallId": tool_call_id, "errorText": str(error)}
+                        )
+                    else:
+                        yield format_sse(
+                            {"type": "tool-output-available", "toolCallId": tool_call_id, "output": result}
+                        )
+
+                tool_result_messages.append(
+                    {"role": "tool", "tool_call_id": tool_call_id, "content": json.dumps(result)}
+                )
+
+            # Feed the assistant's tool calls + their results back in, then loop
+            # so the model can narrate on top of them.
+            conversation.append(
+                {"role": "assistant", "content": assistant_content or None, "tool_calls": assistant_tool_calls}
+            )
+            conversation.extend(tool_result_messages)
 
         if text_started and not text_finished:
             yield format_sse({"type": "text-end", "id": text_stream_id})

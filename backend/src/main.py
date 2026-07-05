@@ -9,8 +9,8 @@ Plus GET /health. No auth, no database.
 
 from __future__ import annotations
 
+import logging
 import os
-from datetime import date, timedelta
 from typing import List
 
 from dotenv import load_dotenv
@@ -21,24 +21,22 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 try:  # works both as a package (src.main) and when run directly
-    from .models import parse_report
-    from .analytics import reconciliation, data_gaps, weekly_pattern
-    from .countrite_client import CountRiteClient, CountRiteError
-    from .utils.prompt import ClientMessage, convert_to_openai_messages
+    from .brief import build_brief, DEFAULT_LOCATION_ID
+    from .utils.prompt import SYSTEM_PROMPT, ClientMessage, convert_to_openai_messages
     from .utils.stream import patch_response_with_headers, stream_text
     from .utils.tools import AVAILABLE_TOOLS, TOOL_DEFINITIONS
 except ImportError:
-    from models import parse_report
-    from analytics import reconciliation, data_gaps, weekly_pattern
-    from countrite_client import CountRiteClient, CountRiteError
-    from utils.prompt import ClientMessage, convert_to_openai_messages
+    from brief import build_brief, DEFAULT_LOCATION_ID
+    from utils.prompt import SYSTEM_PROMPT, ClientMessage, convert_to_openai_messages
     from utils.stream import patch_response_with_headers, stream_text
     from utils.tools import AVAILABLE_TOOLS, TOOL_DEFINITIONS
 
 # Load environment variables
 load_dotenv()
 
-DEFAULT_LOCATION_ID = 57  # per DATA_MODEL.md, the only entity with continuous data
+# Ensure application logs (e.g. tool-call verification) reach the console.
+logging.basicConfig(level=logging.INFO)
+
 ALLOWED_GRANULARITIES = ("day", "week", "month")
 
 app = FastAPI(title="CountRite Brief API")
@@ -76,7 +74,8 @@ def health():
 async def handle_chat(request: ChatRequest, protocol: str = Query("data")):
     """Handle chat requests with streaming response."""
     messages = request.messages
-    openai_messages = convert_to_openai_messages(messages)
+    openai_messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    openai_messages += convert_to_openai_messages(messages)
 
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
@@ -107,47 +106,9 @@ def brief(
             },
         )
 
-    date_to = date.today()
-    date_from = date_to - timedelta(days=days)
-    meta = {
-        "location_id": location_id,
-        "window": {
-            "from": date_from.isoformat(),
-            "to": date_to.isoformat(),
-            "days": days,
-        },
-        "granularity": granularity,
-    }
+    result = build_brief(days=days, granularity=granularity, location_id=location_id)
 
-    client = CountRiteClient()
-    try:
-        raw = client.fetch_report(
-            source="locations",
-            data_id=location_id,
-            date_from=date_from.isoformat(),
-            date_to=date_to.isoformat(),
-            period_step=granularity,
-        )
-    except CountRiteError as exc:
-        return JSONResponse(
-            status_code=502,
-            content={"error": "fetch_failed", "detail": str(exc), "meta": meta},
-        )
-
-    buckets = parse_report(raw)
-    if not buckets:
-        return JSONResponse(
-            status_code=200,
-            content={
-                "error": "no_data",
-                "detail": "No buckets returned for this window.",
-                "meta": {**meta, "bucket_count": 0},
-            },
-        )
-
-    return {
-        "meta": {**meta, "bucket_count": len(buckets)},
-        "reconciliation": reconciliation(buckets, granularity),
-        "data_gaps": data_gaps(buckets),
-        "weekly_pattern": weekly_pattern(buckets, granularity),
-    }
+    # Preserve the endpoint's HTTP status codes: fetch failure -> 502, others -> 200.
+    if result.get("error") == "fetch_failed":
+        return JSONResponse(status_code=502, content=result)
+    return result
