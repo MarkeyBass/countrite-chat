@@ -12,6 +12,8 @@ The stack is a **Next.js** chat UI talking to a **FastAPI** backend that fetches
 the CountRite API, validates the (quirky) response, computes insights, and streams an
 LLM answer with tool calling.
 
+> **Scope:** this PoC is limited to the CountRite Demo location (id 57) — the only site with continuous data on this account. See [DATA_MODEL.md](DATA_MODEL.md) for why.
+
 ## Project Structure
 
 ```
@@ -34,8 +36,7 @@ LLM answer with tool calling.
 │   ├── Dockerfile               # Production image
 │   └── .env.example             # Frontend environment template
 ├── docker-compose.yml           # Production: frontend + backend
-├── DATA_MODEL.md                # Notes on the CountRite /report data shape
-└── LEARNING_GUIDE.md            # Detailed codebase walkthrough
+└── DATA_MODEL.md                # Notes on the CountRite /report data shape
 ```
 
 ## Prerequisites
@@ -63,7 +64,7 @@ cp backend/.env.example backend/.env
 |----------|-------------|----------|
 | `OPENAI_API_KEY` | OpenAI API key (powers the chat) | Yes |
 | `COUNTRITE_API_KEY` | CountRite API key (fetches real data) | Yes |
-| `USERNAME` / `PASSWORD` | CountRite login credentials | Yes |
+| `USERNAME` / `PASSWORD` | CountRite login (fallback auth) | No — not currently used (auth is via `COUNTRITE_API_KEY`) |
 | `FRONTEND_URL` | Extra CORS origin | No (defaults included) |
 
 The frontend needs no setup locally — `NEXT_PUBLIC_API_URL` defaults to
@@ -145,8 +146,7 @@ Then open **http://localhost:3000** (frontend) — the backend is on
 | `uvicorn` | ASGI server |
 | `openai` | LLM chat + tool calling |
 | `pydantic` | Response validation / data models |
-| `pandas` | Data manipulation for analytics |
-| `requests` / `httpx` | HTTP calls to the CountRite API |
+| `requests` | HTTP calls to the CountRite API |
 | `python-dotenv` | Load `.env` configuration |
 
 ### Frontend (Node — declared in `frontend/package.json`)
