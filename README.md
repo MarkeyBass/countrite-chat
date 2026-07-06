@@ -40,17 +40,16 @@ LLM answer with tool calling.
 
 ## Prerequisites
 
-**For local development:**
+You must have the following **installed** to run this project:
 
-- **Python 3.12+**
-- **Node.js 18+** and **pnpm** (via Corepack: `corepack enable pnpm`)
+- **Python 3.12+** — for the backend
+- **Node.js 18+** and **pnpm** (via Corepack: `corepack enable pnpm`) — for the frontend
+- **Docker** and **Docker Compose v2**, with the **Docker daemon running** — for the containerized run (Option 2), and generally required for this project
+
+Credentials needed either way:
+
 - An **OpenAI API key**
 - **CountRite API credentials** (sent separately) to fetch real data
-
-**For Docker:**
-
-- **Docker** and **Docker Compose v2**
-- The same OpenAI + CountRite credentials
 
 ## Environment Setup
 
@@ -95,7 +94,8 @@ pnpm dev
 ```
 
 Open **http://localhost:3000**. The Next.js dev server proxies `/api/*` to the
-backend on port 8000.
+backend on port 8000. Interactive API documentation (Swagger UI) is available at
+**http://localhost:8000/docs**.
 
 ### Option 2 — Docker Compose
 
@@ -123,7 +123,8 @@ docker compose up --build
 ```
 
 Then open **http://localhost:3000** (frontend) — the backend is on
-**http://localhost:8000**. Stop with `Ctrl+C`, or run `docker compose down`.
+**http://localhost:8000**, with interactive API documentation (Swagger UI) at
+**http://localhost:8000/docs**. Stop with `Ctrl+C`, or run `docker compose down`.
 
 ## API Endpoints
 
