@@ -33,7 +33,7 @@ const suggestedActions = [
   },
   {
     title: "Weekly view",
-    label: "break it down by week",
+    label: "break it down by week (last 90 days)",
     action: "Show me a weekly view for the last 90 days.",
   },
   {

@@ -1,0 +1,33 @@
+# Python bytecode & caches
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Virtual environments (dependencies are installed in-image)
+.venv
+venv
+env
+
+# Env & secrets
+.env
+.env.*
+
+# Version control & tooling
+.git
+.gitignore
+Dockerfile*
+.dockerignore
+
+# Local script output & fixtures not needed at runtime
+scripts/output
+
+# OS / editor
+.DS_Store
+.vscode
+.idea
+
+# Docs
+README.md

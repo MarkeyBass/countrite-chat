@@ -1,165 +1,170 @@
-# Microservice Chatbot Template
+# CountRite — Foot-traffic Brief
 
-> Production-ready chatbot template: Next.js + FastAPI + OpenAI, with Docker support and hot reload.
+> A Proof of Concept that turns raw CountRite people-counting data into a plain-language business brief — not another dashboard of graphs.
 
-A monorepo chatbot template featuring streaming AI responses, function calling (tools), and separate frontend/backend containers.
+Instead of charts, a manager opens the app and, within seconds, sees a proactive
+**foot-traffic brief**: entry/exit totals, exit-capture rate, the busiest/quietest
+weekday, and — most importantly — **flagged data-quality issues** (suspected sensor
+dropouts and physically-impossible occupancy). They can then ask follow-up questions
+in natural language.
 
-## Features
-
-- **Streaming responses** - See AI responses appear word-by-word
-- **Function calling** - AI can execute tools (e.g., get weather)
-- **Docker Compose** - One command to run everything
-- **Hot reload** - Development with instant code changes
-- **CORS configured** - Frontend and backend communicate seamlessly
-- **TypeScript + Python** - Best of both worlds
+The stack is a **Next.js** chat UI talking to a **FastAPI** backend that fetches from
+the CountRite API, validates the (quirky) response, computes insights, and streams an
+LLM answer with tool calling.
 
 ## Project Structure
 
 ```
-├── frontend/                 # Next.js application
-│   ├── app/                 # App router pages
-│   ├── components/          # React components
-│   ├── Dockerfile           # Production build
-│   └── Dockerfile.dev       # Development with hot reload
-├── backend/                  # FastAPI application
+├── backend/                     # FastAPI service (Python 3.12)
 │   ├── src/
-│   │   ├── main.py          # API entry point
-│   │   └── utils/           # Streaming, tools, prompts
-│   ├── Dockerfile           # Production build
-│   └── Dockerfile.dev       # Development with hot reload
-├── docker-compose.yml        # Production setup
-├── docker-compose.dev.yml    # Development setup
-└── LEARNING_GUIDE.md         # Detailed codebase walkthrough
+│   │   ├── main.py              # API entry: /brief, /api/chat, /health
+│   │   ├── countrite_client.py  # Thin CountRite API client (login + /report)
+│   │   ├── models.py            # Pydantic parsing/validation of /report JSON
+│   │   ├── analytics.py         # Pure insight functions over parsed data
+│   │   ├── brief.py             # Orchestrates fetch → parse → analyse
+│   │   └── utils/               # Streaming, tool definitions, prompts
+│   ├── scripts/                 # One-off data-exploration scripts
+│   ├── requirements.txt         # Python dependencies (pinned)
+│   ├── Dockerfile               # Production image
+│   └── .env.example             # Backend environment template
+├── frontend/                    # Next.js 14 app (App Router, React 18)
+│   ├── app/                     # Routes, layout, OG image
+│   ├── components/              # Chat UI, message, traffic-brief card
+│   ├── package.json             # Node dependencies
+│   ├── Dockerfile               # Production image
+│   └── .env.example             # Frontend environment template
+├── docker-compose.yml           # Production: frontend + backend
+├── DATA_MODEL.md                # Notes on the CountRite /report data shape
+└── LEARNING_GUIDE.md            # Detailed codebase walkthrough
 ```
 
-## Quick Start
+## Prerequisites
 
-### Option 1: Local Development (without Docker)
+**For local development:**
 
-1. **Backend Setup:**
-   ```bash
-   cd backend
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   pip install -r requirements.txt
-   
-   # Create .env file
-   cp .env.example .env
-   # Edit .env and add your OPENAI_API_KEY
-   
-   # Run the backend
-   uvicorn src.main:app --reload --port 8000
-   ```
+- **Python 3.12+**
+- **Node.js 18+** and **pnpm** (via Corepack: `corepack enable pnpm`)
+- An **OpenAI API key**
+- **CountRite API credentials** (sent separately) to fetch real data
 
-2. **Frontend Setup:**
-   ```bash
-   cd frontend
-   pnpm install
-   pnpm dev
-   ```
+**For Docker:**
 
-3. Open http://localhost:3000 in your browser.
+- **Docker** and **Docker Compose v2**
+- The same OpenAI + CountRite credentials
 
-### Option 2: Docker Compose (Development)
+## Environment Setup
+
+Create the backend env file from the template and fill in your keys:
 
 ```bash
-# Create backend .env file
 cp backend/.env.example backend/.env
-# Edit backend/.env and add your OPENAI_API_KEY
-
-# Run with hot reload
-docker-compose -f docker-compose.dev.yml up --build
 ```
-
-### Option 3: Docker Compose (Production)
-
-```bash
-# Set your OpenAI API key
-export OPENAI_API_KEY=your-api-key
-
-# Create backend .env file
-cp backend/.env.example backend/.env
-
-# Run production build
-docker-compose up --build
-```
-
-## Environment Variables
-
-### Backend (`backend/.env`)
 
 | Variable | Description | Required |
 |----------|-------------|----------|
-| `OPENAI_API_KEY` | Your OpenAI API key | Yes |
-| `FRONTEND_URL` | Frontend URL for CORS | No (defaults included) |
+| `OPENAI_API_KEY` | OpenAI API key (powers the chat) | Yes |
+| `COUNTRITE_API_KEY` | CountRite API key (fetches real data) | Yes |
+| `USERNAME` / `PASSWORD` | CountRite login credentials | Yes |
+| `FRONTEND_URL` | Extra CORS origin | No (defaults included) |
 
-### Frontend (`frontend/.env.local`)
+The frontend needs no setup locally — `NEXT_PUBLIC_API_URL` defaults to
+`http://localhost:8000`. To override it, copy `frontend/.env.example` to
+`frontend/.env.local`.
 
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `NEXT_PUBLIC_API_URL` | Backend API URL | No (defaults to http://localhost:8000) |
+## Running the Project
 
-## Deployment
+### Option 1 — Local (two terminals)
 
-### Frontend (Vercel)
+**Terminal 1 — backend:**
 
-1. Connect your repository to Vercel
-2. Set the root directory to `frontend/`
-3. Deploy the backend separately (see below)
-4. Set `NEXT_PUBLIC_API_URL` to your backend URL
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn src.main:app --reload --port 8000
+```
 
-### Backend Options
+**Terminal 2 — frontend:**
 
-| Platform | How to deploy |
-|----------|---------------|
-| **Railway** | Connect repo, set root to `backend/`, add env vars |
-| **Fly.io** | Use the Dockerfile in `backend/` |
-| **Render** | Connect repo, set root to `backend/` |
-| **Any Docker host** | Build and run the backend Docker image |
+```bash
+cd frontend
+corepack enable pnpm               # first time only
+pnpm install
+pnpm dev
+```
+
+Open **http://localhost:3000**. The Next.js dev server proxies `/api/*` to the
+backend on port 8000.
+
+### Option 2 — Docker Compose
+
+Docker uses **two `.env` files**, for two different purposes:
+
+- **`backend/.env`** — injected into the backend container at runtime (via
+  `env_file`). Holds `COUNTRITE_API_KEY`, the login credentials, etc.
+- **root `.env`** — read by Docker Compose itself to interpolate
+  `${OPENAI_API_KEY}` in `docker-compose.yml`. Compose automatically loads a
+  `.env` next to the compose file, so the key must live here (not just in
+  `backend/.env`).
+
+Both files are gitignored.
+
+```bash
+# 1. Backend runtime config (COUNTRITE_API_KEY, login, ...)
+cp backend/.env.example backend/.env
+
+# 2. OpenAI key for Compose ${OPENAI_API_KEY} interpolation — put it in the root .env
+echo "OPENAI_API_KEY=sk-your-api-key" > .env
+#    (alternatively, `export OPENAI_API_KEY=sk-your-api-key` before the next step)
+
+# 3. Build and start both services
+docker compose up --build
+```
+
+Then open **http://localhost:3000** (frontend) — the backend is on
+**http://localhost:8000**. Stop with `Ctrl+C`, or run `docker compose down`.
 
 ## API Endpoints
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/chat` | POST | Chat with streaming response |
-| `/health` | GET | Health check for containers |
-| `/docs` | GET | FastAPI auto-generated docs |
+| `/brief` | GET | Foot-traffic brief (`?days=`, `?granularity=day\|week\|month`) |
+| `/api/chat` | POST | Streaming chat with tool calling |
+| `/health` | GET | Health check |
+| `/docs` | GET | FastAPI auto-generated API docs |
 
-## Adding New AI Tools
+## Required Libraries
 
-Edit `backend/src/utils/tools.py`:
+### Backend (Python — pinned in `backend/requirements.txt`)
 
-```python
-# 1. Add your function
-def my_new_tool(param1: str, param2: int):
-    # Your logic here
-    return {"result": "..."}
+| Library | Purpose |
+|---------|---------|
+| `fastapi` + `starlette` | Web framework / ASGI |
+| `uvicorn` | ASGI server |
+| `openai` | LLM chat + tool calling |
+| `pydantic` | Response validation / data models |
+| `pandas` | Data manipulation for analytics |
+| `requests` / `httpx` | HTTP calls to the CountRite API |
+| `python-dotenv` | Load `.env` configuration |
 
-# 2. Add to TOOL_DEFINITIONS
-TOOL_DEFINITIONS.append({
-    "type": "function",
-    "function": {
-        "name": "my_new_tool",
-        "description": "What this tool does",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "param1": {"type": "string", "description": "..."},
-                "param2": {"type": "integer", "description": "..."},
-            },
-            "required": ["param1", "param2"],
-        },
-    },
-})
+### Frontend (Node — declared in `frontend/package.json`)
 
-# 3. Add to AVAILABLE_TOOLS
-AVAILABLE_TOOLS["my_new_tool"] = my_new_tool
-```
+| Library | Purpose |
+|---------|---------|
+| `next` (14) + `react` / `react-dom` (18) | App framework |
+| `ai` + `@ai-sdk/react` | Streaming chat UI (Vercel AI SDK) |
+| `streamdown` | Streaming Markdown rendering |
+| `tailwindcss` (+ `tailwind-merge`, `tailwindcss-animate`) | Styling |
+| `framer-motion` | Animations |
+| `lucide-react` | Icons |
+| `sonner` | Toast notifications |
+| `@radix-ui/react-slot`, `class-variance-authority`, `clsx` | UI primitives |
+| `zod` | Schema validation |
+| `date-fns`, `usehooks-ts`, `geist` | Dates, hooks, font |
+| `typescript`, `eslint`, `eslint-config-next` | Tooling (dev) |
 
 ## Learn More
 
-See [LEARNING_GUIDE.md](LEARNING_GUIDE.md) for a detailed walkthrough of every file in this codebase.
 
-## License
-
-MIT
+- **[DATA_MODEL.md](DATA_MODEL.md)** — the quirks of the CountRite `/report` response and how they're handled.
